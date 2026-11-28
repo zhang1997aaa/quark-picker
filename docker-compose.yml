@@ -1,0 +1,16 @@
+name: quark-picker
+
+services:
+  quark-picker:
+    build: .
+    image: quark-picker:local
+    container_name: quark-picker
+    network_mode: bridge
+    ports:
+      - "5010:5010"
+    restart: unless-stopped
+    volumes:
+      - /vol1/1000/quark-picker/data:/data
+    environment:
+      PORT: "5010"
+      CONFIG_PATH: "/data/config.json"

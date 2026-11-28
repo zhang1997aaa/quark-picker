@@ -1,0 +1,9 @@
+{
+  "quark_cookie": "把浏览器里的完整 Cookie 粘贴到这里（不要带开头的 Cookie: 前缀）",
+  "aria2_rpc": "http://172.17.0.1:6800/jsonrpc",
+  "aria2_secret": "your-rpc-secret",
+  "aria2_dir": "/downloads",
+  "save_path": "/来自：分享",
+  "pick_strategy": "best",
+  "delete_after_push": false
+}
