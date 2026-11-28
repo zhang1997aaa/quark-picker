@@ -64,7 +64,7 @@
 ### 方式一：Docker Compose（推荐）
 
 ```bash
-git clone https://github.com/<your-name>/quark-picker.git
+git clone https://github.com/zhang1997aaa/quark-picker.git
 cd quark-picker
 docker compose up -d --build
 ```
