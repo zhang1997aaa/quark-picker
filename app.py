@@ -34,6 +34,7 @@ DEFAULT_CONFIG = {
     "aria2_rpc": os.environ.get("ARIA2_RPC", "http://172.17.0.1:6800/jsonrpc"),
     "aria2_secret": os.environ.get("ARIA2_SECRET", ""),
     "aria2_dir": os.environ.get("ARIA2_DIR", "/downloads"),
+    "aria2_threads": 16,
     "save_path": os.environ.get("QUARK_SAVE_PATH", "/来自：分享"),
     "pick_strategy": "best",
     "delete_after_push": False,
@@ -278,13 +279,18 @@ def aria2_add(cfg, url, name, cookie, subdir=""):
         parts = [p for p in sub.split("/") if p and p not in (".", "..")]
         sub = "/".join(parts)
     target = base + ("/" + sub if sub else "")
+    try:
+        threads = int(cfg.get("aria2_threads") or 16)
+    except (TypeError, ValueError):
+        threads = 16
+    threads = max(1, min(64, threads))
     params = aria2_auth(cfg) + [[url], {
         "dir": target,
         "out": name,
         "header": [f"Cookie: {cookie}", f"User-Agent: {UA}"],
-        "split": "16",
-        "max-connection-per-server": "16",
-        "min-split-size": "10M",
+        "split": str(threads),
+        "max-connection-per-server": str(threads),
+        "min-split-size": "5M",
     }]
     return aria2_call(cfg, "aria2.addUri", params)
 
@@ -331,7 +337,8 @@ def api_config_post():
     body = request.get_json(force=True, silent=True) or {}
     cfg = load_config()
     for key in ("quark_cookie", "aria2_rpc", "aria2_secret", "aria2_dir",
-                "save_path", "pick_strategy", "delete_after_push"):
+                "aria2_threads", "save_path", "pick_strategy",
+                "delete_after_push"):
         if key in body:
             cfg[key] = body[key]
     save_config(cfg)
@@ -364,10 +371,14 @@ def api_check_aria2():
     try:
         ver = aria2_call(cfg, "aria2.getVersion", aria2_auth(cfg)).get("version")
         stat = aria2_call(cfg, "aria2.getGlobalStat", aria2_auth(cfg)) or {}
+        opts = aria2_call(cfg, "aria2.getGlobalOption", aria2_auth(cfg)) or {}
         return jsonify(ok=True, version=ver,
                        active=stat.get("numActive", "0"),
                        waiting=stat.get("numWaiting", "0"),
-                       speed=stat.get("downloadSpeed", "0"))
+                       speed=stat.get("downloadSpeed", "0"),
+                       max_conn=opts.get("max-connection-per-server", "?"),
+                       min_split=opts.get("min-split-size", "?"),
+                       configured=cfg.get("aria2_threads", 16))
     except Exception as e:
         return jsonify(ok=False, error=f"{type(e).__name__}: {e}")
 
@@ -694,6 +705,15 @@ HTML = r"""<!doctype html>
           <input id="cfgAriaDir" type="text" placeholder="/downloads">
         </div>
       </div>
+      <div class="field">
+        <label>并发线程数（1 – 64）</label>
+        <input id="cfgAriaThreads" type="text" placeholder="16">
+        <div class="hint">
+          同时作为 <code>split</code> 和 <code>max-connection-per-server</code>。
+          夸克按连接数给带宽，调高明显提速；但并发过高容易触发风控，建议 16 – 32，务必先确认 aria2 的
+          <code>max-connection-per-server</code> 全局值不小于它。
+        </div>
+      </div>
       <div class="row">
         <button class="ghost sm" id="btnCheckAria">测试连接</button>
         <span class="status" id="stAria"></span>
@@ -994,6 +1014,7 @@ async function loadConfig(){
     $('#cfgAriaRpc').value = c.aria2_rpc || '';
     $('#cfgAriaSecret').value = c.aria2_secret || '';
     $('#cfgAriaDir').value = c.aria2_dir || '';
+    $('#cfgAriaThreads').value = c.aria2_threads || 16;
     $('#cfgSavePath').value = c.save_path || '';
     $('#cfgStrategy').value = c.pick_strategy || 'best';
     $('#cfgDelete').checked = !!c.delete_after_push;
@@ -1011,6 +1032,7 @@ async function saveConfig(){
     aria2_rpc: $('#cfgAriaRpc').value.trim(),
     aria2_secret: $('#cfgAriaSecret').value.trim(),
     aria2_dir: $('#cfgAriaDir').value.trim(),
+    aria2_threads: parseInt($('#cfgAriaThreads').value, 10) || 16,
     save_path: $('#cfgSavePath').value.trim(),
     pick_strategy: $('#cfgStrategy').value,
     delete_after_push: $('#cfgDelete').checked,
@@ -1057,7 +1079,7 @@ async function checkAria2(){
     })
   })).json();
   if(d.ok){
-    el.textContent = `已连接 · v${d.version} · 活动 ${d.active} / 等待 ${d.waiting}`;
+    el.textContent = `已连接 · v${d.version} · 活动 ${d.active} / 等待 ${d.waiting} · 全局上限 ${d.max_conn} 连接`;
     el.className = 'status ok';
   }else{
     el.textContent = d.error;

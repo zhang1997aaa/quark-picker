@@ -141,9 +141,18 @@ Windows 双击 `start.bat` 即可。
 | RPC 地址 | aria2 的 JSON-RPC 地址 | 容器内互访：`http://172.17.0.1:6800/jsonrpc`<br>跨机访问：`http://192.168.1.10:6800/jsonrpc` |
 | RPC 密钥 | aria2 的 `rpc-secret`，没有留空 | `your-rpc-secret` |
 | 下载目录 | **aria2 容器内的路径**，不是宿主机路径 | `/downloads` |
+| 并发线程数 | 同时作为 `split` 与 `max-connection-per-server`，范围 1–64 | `16` |
 
 > ⚠️ `172.17.0.1` 是 Docker 默认网桥的网关地址，容器访问**宿主机**上的 aria2 时用它最稳。
 > 如果 QuarkPicker 跑在别的机器上，要换成 aria2 所在机器的局域网 IP。
+
+**关于并发线程数**：夸克基本按连接数分配带宽，所以这个值对速度影响很大。但要注意：
+
+- 它不能超过 aria2 全局配置里的 `max-connection-per-server`，否则会被 aria2 截断
+- 并发过高容易触发夸克风控（表现为限速、`403`、或直链直接失效），建议 16–32 起步，确认稳定再往上调
+- 本工具同时把 `min-split-size` 压到 `5M`，让分片足够细，否则连接数会被分片粒度卡住
+
+「测试连接」会显示 aria2 的全局连接上限，方便你判断能开多大。
 
 「测试连接」会返回 aria2 版本、当前活动任务数和等待数。
 
@@ -169,6 +178,7 @@ Windows 双击 `start.bat` 即可。
   "aria2_rpc": "http://172.17.0.1:6800/jsonrpc",
   "aria2_secret": "your-rpc-secret",
   "aria2_dir": "/downloads",
+  "aria2_threads": 16,
   "save_path": "/来自：分享",
   "pick_strategy": "best",
   "delete_after_push": false
@@ -227,7 +237,9 @@ Windows 双击 `start.bat` 即可。
 夸克会生成 `xxx(1).mkv` 这样的副本。工具做了「转存前快照 → 转存后对比差异」的检测，但仍建议不要重复推送。
 
 **下载速度慢**
-夸克对单连接限速。本工具默认给 aria2 传 `split=16` 和 `max-connection-per-server=16`，多线程能明显提速；再往上调容易触发风控。
+夸克按连接数分配带宽。本工具默认 `aria2_threads=16`（同时用于 `split` 和 `max-connection-per-server`），
+可以在「设置」页调高到 32 或 64 再试；同时确认 aria2 全局的 `max-connection-per-server` 不低于这个值，
+否则会被截断。并发过高会触发风控，别一步拉满。
 
 ---
 

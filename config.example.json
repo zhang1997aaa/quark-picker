@@ -3,6 +3,7 @@
   "aria2_rpc": "http://172.17.0.1:6800/jsonrpc",
   "aria2_secret": "your-rpc-secret",
   "aria2_dir": "/downloads",
+  "aria2_threads": 16,
   "save_path": "/来自：分享",
   "pick_strategy": "best",
   "delete_after_push": false
